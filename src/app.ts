@@ -31,3 +31,5 @@ app.use((_req, _res, next) => {
 });
 
 app.use(errorMiddleware);
+
+export default app;
