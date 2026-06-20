@@ -24,13 +24,22 @@ export type AiMessageResult = {
   reason: string;
 };
 
+export type MessageType = "text" | "audio";
+
 export type StoredMessage = {
   id: string;
+  type: MessageType;
   guestId: string;
   name: string;
-  originalMessage: string;
-  cleanMessage: string;
+  originalMessage: string | null;
+  cleanMessage: string | null;
+  audioUrl: string | null;
   category: MessageCategory;
   allowed: boolean;
   reason: string;
+  reactions: {
+    love: number;
+    pray: number;
+    celebrate: number;
+  };
 };

@@ -7,9 +7,8 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default("gpt-4.1-mini"),
-  FIREBASE_PROJECT_ID: z.string().optional(),
-  FIREBASE_CLIENT_EMAIL: z.string().optional(),
-  FIREBASE_PRIVATE_KEY: z.string().optional(),
+  SUPABASE_URL: z.string().optional(),
+  SUPABASE_ANON_KEY: z.string().optional(),
 });
 
 const parsedEnv = envSchema.parse(process.env);
@@ -19,9 +18,5 @@ export const env = {
   allowedOrigins: parsedEnv.CORS_ORIGIN?.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
-  firebaseConfigured: Boolean(
-    parsedEnv.FIREBASE_PROJECT_ID &&
-      parsedEnv.FIREBASE_CLIENT_EMAIL &&
-      parsedEnv.FIREBASE_PRIVATE_KEY,
-  ),
+  supabaseConfigured: Boolean(parsedEnv.SUPABASE_URL && parsedEnv.SUPABASE_ANON_KEY),
 };

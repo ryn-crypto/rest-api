@@ -1,5 +1,5 @@
 import { processMessageWithAi } from "./ai.service.js";
-import { saveGuestMessage } from "./firebase.service.js";
+import { saveGuestMessage } from "./supabase.service.js";
 import type { StoredMessage, TextMessageInput } from "../types/message.js";
 import { sanitizeTextMessage } from "../utils/sanitize.js";
 
