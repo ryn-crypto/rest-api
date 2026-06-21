@@ -2,11 +2,11 @@
 
 ## Overview
 
-Wedding API merupakan backend service yang bertugas sebagai perantara antara **React Client**, **AI Service**, dan **Firebase**.
+Wedding API merupakan backend service yang bertugas sebagai perantara antara **React Client**, **AI Service**, dan **Supabase**.
 
-Backend ini **bukan sebagai database utama**, melainkan sebagai lapisan business logic yang bertanggung jawab terhadap seluruh proses pengiriman ucapan tamu sebelum data disimpan ke Firebase.
+Backend ini **bukan sebagai database utama**, melainkan sebagai lapisan business logic yang bertanggung jawab terhadap seluruh proses pengiriman ucapan tamu sebelum data disimpan ke Supabase.
 
-Dengan pendekatan ini, seluruh proses yang bersifat sensitif seperti validasi, sanitasi, AI processing, dan akses Firebase dilakukan di server sehingga lebih aman dan mudah dikembangkan.
+Dengan pendekatan ini, seluruh proses yang bersifat sensitif seperti validasi, sanitasi, AI processing, dan akses Supabase dilakukan di server sehingga lebih aman dan mudah dikembangkan.
 
 ---
 
@@ -21,11 +21,11 @@ Express REST API
       │
       ├── Request Validation
       ├── Input Sanitization
-      ├── AI Processing
-      ├── Firebase Service
+      ├── AI Processing (Google Gemini)
+      ├── Supabase Service
       │
       ▼
-Firebase
+Supabase
 ```
 
 ---
@@ -41,8 +41,8 @@ Fitur yang termasuk dalam MVP:
 - Submit Audio Message (endpoint & handler only)
 - Request Validation
 - Input Sanitization
-- AI Processing
-- Firebase Integration
+- AI Processing (Google Gemini - Moderation & Dynamic Reply)
+- Supabase Integration
 - Standard Error Handling
 
 Fitur yang **belum** termasuk dalam MVP:
@@ -131,13 +131,13 @@ Input Sanitization
 
         ▼
 
-AI Processing
+AI Processing (Moderation & Reply Generation)
 
         │
 
         ▼
 
-Firebase
+Supabase
 
         │
 
@@ -185,22 +185,20 @@ Contoh sanitasi:
 - Membersihkan HTML sederhana
 - Normalisasi format teks
 
-Sanitasi bukan bertujuan memperbaiki grammar ataupun isi pesan.
-
 ---
 
-# AI Processing
+# AI Processing & Dynamic Reply
 
-Backend hanya melakukan **satu kali request** ke AI.
+Backend hanya melakukan **satu kali request** ke AI (Google Gemini - `gemini-2.5-flash`).
 
 AI bertanggung jawab melakukan beberapa proses sekaligus agar lebih hemat token dan mengurangi latency.
 
 AI akan melakukan:
 
-- Moderasi pesan
-- Perbaikan typo ringan
-- Normalisasi tanda baca
+- Moderasi pesan (memblokir kata kasar/vulgar, meloloskan kata gaul ringan)
+- Censor kata gaul ringan (misal `njir` -> `nj*r`)
 - Menentukan kategori pesan
+- **Membuat balasan kustom dinamis** dari sudut pandang pengantin yang ramah, hangat, dan spesifik menanggapi ucapan tamu.
 
 AI akan mengembalikan struktur JSON seperti berikut.
 
@@ -209,18 +207,20 @@ AI akan mengembalikan struktur JSON seperti berikut.
   "allowed": true,
   "category": "prayer",
   "cleanMessage": "Selamat ya, semoga langgeng dan selalu bahagia.",
-  "reason": ""
+  "reason": "",
+  "reply": "Aamiin Yaa Rabbal 'Aalamiin. Terima kasih banyak atas doanya yang sangat berarti bagi kami!"
 }
 ```
 
 Keterangan field:
 
-| Field        | Deskripsi                                        |
-| ------------ | ------------------------------------------------ |
-| allowed      | Menentukan apakah pesan layak ditampilkan        |
-| category     | Kategori hasil klasifikasi AI                    |
-| cleanMessage | Pesan yang telah diperbaiki tanpa mengubah makna |
-| reason       | Alasan apabila pesan ditolak                     |
+| Field        | Deskripsi                                                        |
+| ------------ | ---------------------------------------------------------------- |
+| allowed      | Menentukan apakah pesan layak ditampilkan                        |
+| category     | Kategori hasil klasifikasi AI                                    |
+| cleanMessage | Pesan yang telah diperbaiki/disensor tanpa mengubah makna        |
+| reason       | Alasan apabila pesan ditolak (allowed: false)                     |
+| reply        | Pesan balasan personal dari pengantin yang dihasilkan oleh AI    |
 
 ---
 
@@ -228,9 +228,7 @@ Keterangan field:
 
 Selain melakukan moderasi, AI juga mengklasifikasikan isi pesan.
 
-Kategori ini digunakan oleh React Client untuk memilih balasan otomatis yang sesuai tanpa perlu melakukan analisis ulang.
-
-Kategori awal yang akan digunakan adalah:
+Kategori awal yang digunakan adalah:
 
 | Category       | Deskripsi                                     |
 | -------------- | --------------------------------------------- |
@@ -241,65 +239,22 @@ Kategori awal yang akan digunakan adalah:
 | neutral        | Ucapan umum yang tidak termasuk kategori lain |
 | other          | Pesan yang tidak dapat diklasifikasikan       |
 
-Contoh:
-
-| Guest Message                                | Category       |
-| -------------------------------------------- | -------------- |
-| Selamat ya semoga langgeng                   | congratulation |
-| Semoga menjadi keluarga sakinah              | prayer         |
-| Akhirnya nikah juga wkwkwk                   | humor          |
-| Semoga selalu kuat menghadapi kehidupan baru | support        |
-| Happy Wedding                                | neutral        |
-
-Kategori ini menjadi dasar untuk mengambil template balasan otomatis yang telah disiapkan oleh aplikasi.
-
-Dengan demikian React hanya perlu melakukan mapping:
-
-```text
-Category
-
-↓
-
-Template Reply
-
-↓
-
-Random Response
-```
-
-Tanpa perlu melakukan request AI kedua.
-
 ---
 
-# Firebase Storage
+# Database Storage (Supabase)
 
-Backend menyimpan hasil akhir ke Firebase.
+Backend menyimpan hasil akhir ke tabel `guest_messages` di Supabase.
 
-Disarankan menyimpan dua versi pesan.
-
-## Original Message
-
-Pesan asli yang dikirim oleh tamu.
-
-Contoh:
-
-```
-selamat ya smoga langeng
-```
-
----
-
-## Clean Message
-
-Pesan hasil normalisasi AI.
-
-Contoh:
-
-```
-Selamat ya, semoga langgeng.
-```
-
-Menyimpan kedua versi memungkinkan evaluasi kualitas AI di masa mendatang tanpa kehilangan data asli.
+Data yang disimpan meliputi:
+- `guest_id`: ID unik tamu
+- `name`: Nama tamu
+- `original_message`: Pesan asli tamu
+- `clean_message`: Pesan hasil sensor/moderasi AI
+- `category`: Kategori pesan
+- `allowed`: Status moderasi
+- `reason`: Alasan penolakan (jika ditolak)
+- `reply`: Balasan dinamis dari AI
+- `reactions`: Jumlah reaksi (*love*, *pray*, *celebrate*)
 
 ---
 
@@ -325,8 +280,6 @@ Error
 }
 ```
 
-Frontend hanya menerima informasi yang aman untuk ditampilkan kepada pengguna.
-
 ---
 
 # Error Handling
@@ -337,11 +290,9 @@ Backend tidak akan mengirimkan informasi sensitif seperti:
 
 - Stack Trace
 - Internal Server Error Detail
-- Firebase Exception
+- Supabase/Database Exception
 - AI Provider Exception
 - Credential
-
-Seluruh error akan dikonversi menjadi response yang aman dan konsisten.
 
 ---
 
@@ -349,33 +300,20 @@ Seluruh error akan dikonversi menjadi response yang aman dan konsisten.
 
 Konfigurasi sensitif disimpan menggunakan Environment Variable.
 
-Contoh:
+Contoh (lihat `.env.example`):
 
 ```
-PORT=
+PORT=3000
+CORS_ORIGIN=http://localhost:5173
 
-OPENAI_API_KEY=
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
 
-FIREBASE_PROJECT_ID=
-
-FIREBASE_CLIENT_EMAIL=
-
-FIREBASE_PRIVATE_KEY=
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
 ```
 
 Tidak ada credential yang disimpan di dalam source code.
-
----
-
-# Logging
-
-Pada tahap MVP logging dibuat sesederhana mungkin.
-
-Logging digunakan untuk membantu proses debugging selama development.
-
-Belum menggunakan logging framework khusus.
-
-Implementasi dapat ditingkatkan pada fase berikutnya apabila diperlukan.
 
 ---
 
@@ -387,90 +325,4 @@ Minimal:
 
 - CORS Configuration
 - Origin Validation
-- Referer Validation (optional)
-
-Implementasi autentikasi antar React Client dan Express API akan dibahas pada tahap berikutnya.
-
----
-
-# Architecture Principle
-
-Project menggunakan prinsip **Single Responsibility per Layer**.
-
-Setiap layer hanya memiliki satu tanggung jawab utama.
-
-## Route
-
-- Mendefinisikan endpoint API
-- Meneruskan request ke controller
-
-Tidak berisi business logic.
-
----
-
-## Controller
-
-- Menerima request
-- Memanggil service
-- Mengembalikan response HTTP
-
-Controller tidak melakukan proses bisnis.
-
----
-
-## Service
-
-Seluruh business logic berada di service.
-
-Contohnya:
-
-- AI Processing
-- Firebase Communication
-- Message Processing
-- Audio Processing (future)
-
-Service tidak mengetahui detail HTTP Request maupun Response.
-
----
-
-## Utility
-
-Berisi fungsi umum yang dapat digunakan kembali.
-
-Contoh:
-
-- Sanitization
-- Helper
-- Formatter
-- Validator
-
----
-
-## Config
-
-Berisi seluruh konfigurasi aplikasi.
-
-Contoh:
-
-- Environment Variable
-- Firebase Initialization
-- AI Configuration
-
----
-
-# Future Development
-
-Fitur berikut direncanakan untuk fase berikutnya.
-
-- Audio Processing
-- Speech-to-Text
-- AI Audio Analysis
-- Authentication
-- Rate Limiter
-- Queue System
-- Monitoring
-- Deployment Pipeline
-- Unit Test
-- Integration Test
-
-Dokumen ini menjadi dasar implementasi backend dan dapat berkembang mengikuti kebutuhan aplikasi di masa mendatang.
+- Row Level Security (RLS) pada Supabase

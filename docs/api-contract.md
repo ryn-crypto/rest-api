@@ -120,7 +120,8 @@ Mengambil seluruh daftar ucapan tamu pernikahan yang aman dan telah disetujui (`
         "love": 0,
         "pray": 0,
         "celebrate": 0
-      }
+      },
+      "reply": "Aamiin Yaa Rabbal 'Aalamiin. Terima kasih banyak atas doa tulusnya ya!"
     }
   ]
 }

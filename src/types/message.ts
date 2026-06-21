@@ -22,6 +22,7 @@ export type AiMessageResult = {
   category: MessageCategory;
   cleanMessage: string;
   reason: string;
+  reply: string | null;
 };
 
 export type MessageType = "text" | "audio";
@@ -42,4 +43,5 @@ export type StoredMessage = {
     pray: number;
     celebrate: number;
   };
+  reply: string | null;
 };

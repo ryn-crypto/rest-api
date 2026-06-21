@@ -1,3 +1,4 @@
+-- Buat tabel guest_messages
 create table guest_messages (
   id uuid default gen_random_uuid() primary key,
   guest_id text not null,
@@ -10,6 +11,7 @@ create table guest_messages (
   allowed boolean not null default true,
   reason text,
   reactions jsonb not null default '{"love": 0, "pray": 0, "celebrate": 0}'::jsonb,
+  reply text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
