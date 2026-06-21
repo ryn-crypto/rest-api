@@ -38,7 +38,7 @@ Fitur yang termasuk dalam MVP:
 
 - Health Check Endpoint
 - Submit Text Message
-- Submit Audio Message (endpoint & handler only)
+- Submit Audio Message (with client-side transcription)
 - Request Validation
 - Input Sanitization
 - AI Processing (Google Gemini - Moderation & Dynamic Reply)
@@ -56,8 +56,6 @@ Fitur yang **belum** termasuk dalam MVP:
 - Scheduler
 - Monitoring
 - Unit Test
-- Audio Processing
-- Speech-to-Text
 - Deployment Pipeline
 
 ---
@@ -96,15 +94,22 @@ Request Body
 
 ## Submit Audio Message
 
-Endpoint untuk menerima ucapan dalam bentuk audio.
+Endpoint untuk menerima ucapan dalam bentuk audio (transkripsi dilakukan di sisi klien).
 
 ```
 POST /api/message/audio
 ```
 
-Business logic audio belum diimplementasikan pada MVP.
+Request Body
 
-Endpoint dan handler tetap disiapkan agar struktur project siap dikembangkan pada tahap berikutnya.
+```json
+{
+  "guestId": "guest-id",
+  "name": "Budi",
+  "message": "Selamat ya bro, lancar terus seluruh acaranya hari ini!",
+  "audioUrl": "https://aozzejvqtciyenkqrfku.supabase.co/storage/v1/object/public/guest-audios/budi-ucapan.wav"
+}
+```
 
 ---
 

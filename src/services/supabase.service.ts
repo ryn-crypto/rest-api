@@ -1,7 +1,7 @@
 import { env } from "../config/env.js";
 import { getSupabase } from "../config/supabase.js";
 import { AppError } from "../errors/app-error.js";
-import type { AiMessageResult, SanitizedTextMessage, StoredMessage } from "../types/message.js";
+import type { AiMessageResult, AudioMessageInput, SanitizedTextMessage, StoredMessage } from "../types/message.js";
 
 const localMessages = new Map<string, StoredMessage>();
 
@@ -88,6 +88,87 @@ export async function saveGuestMessage(
       allowed: aiResult.allowed,
       reason: aiResult.reason,
       type: "text",
+      reply: aiResult.reply,
+      reactions: initialReactions,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new AppError(`Supabase error: ${error.message}`, 500, "DATABASE_ERROR", true);
+  }
+
+  return {
+    id: data.id,
+    type: data.type,
+    guestId: data.guest_id,
+    name: data.name,
+    originalMessage: data.original_message,
+    cleanMessage: data.clean_message,
+    audioUrl: data.audio_url,
+    category: data.category,
+    allowed: data.allowed,
+    reason: data.reason,
+    reactions: data.reactions,
+    reply: data.reply,
+  };
+}
+
+export async function saveAudioGuestMessage(
+  input: AudioMessageInput,
+  aiResult: AiMessageResult,
+): Promise<StoredMessage> {
+  const supabase = getSupabase();
+
+  const initialReactions = { love: 0, pray: 0, celebrate: 0 };
+  if (aiResult.allowed) {
+    if (aiResult.category === "prayer") {
+      initialReactions.pray = 1;
+    } else if (aiResult.category === "congratulation" || aiResult.category === "humor") {
+      initialReactions.celebrate = 1;
+    } else {
+      initialReactions.love = 1;
+    }
+  }
+
+  if (!supabase) {
+    if (env.NODE_ENV !== "production") {
+      const id = `local_${Date.now().toString(36)}`;
+      const message: StoredMessage = {
+        id,
+        type: "audio",
+        guestId: input.guestId,
+        name: input.name,
+        originalMessage: input.message,
+        cleanMessage: aiResult.cleanMessage,
+        audioUrl: input.audioUrl,
+        category: aiResult.category,
+        allowed: aiResult.allowed,
+        reason: aiResult.reason,
+        reactions: initialReactions,
+        reply: aiResult.reply,
+      };
+
+      localMessages.set(id, message);
+      return message;
+    }
+
+    throw new AppError("Supabase is not configured.", 503, "SUPABASE_NOT_CONFIGURED", true);
+  }
+
+  // Insert the new guest audio message with the reply and initial reactions directly
+  const { data, error } = await supabase
+    .from("guest_messages")
+    .insert({
+      guest_id: input.guestId,
+      name: input.name,
+      original_message: input.message,
+      clean_message: aiResult.cleanMessage,
+      category: aiResult.category,
+      allowed: aiResult.allowed,
+      reason: aiResult.reason,
+      type: "audio",
+      audio_url: input.audioUrl,
       reply: aiResult.reply,
       reactions: initialReactions,
     })

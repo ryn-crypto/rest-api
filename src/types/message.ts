@@ -17,6 +17,13 @@ export type TextMessageInput = {
 
 export type SanitizedTextMessage = TextMessageInput;
 
+export type AudioMessageInput = {
+  guestId: string;
+  name: string;
+  message: string;
+  audioUrl: string;
+};
+
 export type AiMessageResult = {
   allowed: boolean;
   category: MessageCategory;

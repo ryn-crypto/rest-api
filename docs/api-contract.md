@@ -80,17 +80,46 @@ Digunakan untuk mengirimkan pesan ucapan berupa teks baru dari tamu undangan. Pe
 ---
 
 ### 3. POST `/api/message/audio`
-*(Belum diimplementasikan / MVP)* - Direncanakan untuk mengunggah pesan ucapan berupa suara.
+Digunakan untuk mengirimkan pesan ucapan berupa audio yang transkripsinya sudah dilakukan di sisi klien. Pesan ini akan melewati moderasi otomatis oleh AI sebelum disimpan.
 
 *   **HTTP Method**: `POST`
 *   **URL Path**: `/api/message/audio`
+*   **Request Headers**:
+    *   `Content-Type: application/json`
+*   **Request Body**:
+    *   `guestId` (string, wajib): ID unik tamu undangan (panjang 1-120 karakter).
+    *   `name` (string, wajib): Nama tamu undangan (panjang 1-120 karakter).
+    *   `message` (string, wajib): Teks hasil transkripsi audio (panjang 2-1000 karakter).
+    *   `audioUrl` (string, wajib): URL file audio yang sudah diunggah di Supabase Storage (harus berformat URL yang valid).
 
-#### Response (`501 Not Implemented`)
+#### Contoh Request Body
+```json
+{
+  "guestId": "guest-uuid-12345",
+  "name": "Budi Santoso",
+  "message": "Selamat ya bro, lancar terus seluruh acaranya hari ini!",
+  "audioUrl": "https://aozzejvqtciyenkqrfku.supabase.co/storage/v1/object/public/guest-audios/budi-ucapan.wav"
+}
+```
+
+#### Response (`201 Created`)
+```json
+{
+  "success": true,
+  "data": {
+    "id": "e8d6411d-ea65-4f36-a36c-947598cfa3b1", // UUID dari Supabase
+    "category": "support", // Ditentukan otomatis oleh AI (prayer, congratulation, support, humor, neutral, other)
+    "allowed": true // Status lolos moderasi AI
+  }
+}
+```
+
+#### Response Error (`400 Bad Request` - Validasi Gagal)
 ```json
 {
   "success": false,
-  "message": "Audio processing is not implemented in MVP.",
-  "code": "AUDIO_NOT_IMPLEMENTED"
+  "message": "Validation failed.",
+  "code": "VALIDATION_ERROR"
 }
 ```
 
