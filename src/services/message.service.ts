@@ -1,13 +1,19 @@
-import { processMessageWithAi } from "./ai.service.js";
 import { saveAudioGuestMessage, saveGuestMessage } from "./supabase.service.js";
 import type { AudioMessageInput, StoredMessage, TextMessageInput } from "../types/message.js";
 import { sanitizeTextMessage } from "../utils/sanitize.js";
 
 export async function submitTextMessage(input: TextMessageInput): Promise<StoredMessage> {
   const sanitizedInput = sanitizeTextMessage(input);
-  const aiResult = await processMessageWithAi(sanitizedInput);
+  
+  const initialAiResult = {
+    allowed: false,
+    category: "neutral" as const,
+    cleanMessage: sanitizedInput.message,
+    reason: "Pending AI moderation",
+    reply: null,
+  };
 
-  return saveGuestMessage(sanitizedInput, aiResult);
+  return saveGuestMessage(sanitizedInput, initialAiResult, "pending");
 }
 
 export async function submitAudioMessage(input: AudioMessageInput): Promise<StoredMessage> {
@@ -23,11 +29,13 @@ export async function submitAudioMessage(input: AudioMessageInput): Promise<Stor
     message: sanitizedText.message,
   };
 
-  const aiResult = await processMessageWithAi({
-    guestId: sanitizedInput.guestId,
-    name: sanitizedInput.name,
-    message: sanitizedInput.message,
-  });
+  const initialAiResult = {
+    allowed: false,
+    category: "neutral" as const,
+    cleanMessage: sanitizedInput.message,
+    reason: "Pending AI moderation",
+    reply: null,
+  };
 
-  return saveAudioGuestMessage(sanitizedInput, aiResult);
+  return saveAudioGuestMessage(sanitizedInput, initialAiResult, "pending");
 }

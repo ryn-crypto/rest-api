@@ -123,15 +123,24 @@ export async function processMessageWithAi(input: SanitizedTextMessage): Promise
       throw new AppError(`Gemini API request failed: ${response.status} - ${errorText}`, 502, "AI_RESPONSE_ERROR", true);
     }
 
-    const resJson = await response.json() as any;
+    const resJson = (await response.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{
+            text?: string;
+          }>;
+        };
+      }>;
+    };
     const contentText = resJson.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!contentText) {
       throw new AppError("AI response is empty.", 502, "AI_RESPONSE_ERROR", true);
     }
 
     return normalizeAiResult(JSON.parse(contentText) as unknown, input.message);
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof AppError) throw err;
-    throw new AppError(`Gemini API connection error: ${err.message}`, 502, "AI_RESPONSE_ERROR", true);
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    throw new AppError(`Gemini API connection error: ${errorMessage}`, 502, "AI_RESPONSE_ERROR", true);
   }
 }

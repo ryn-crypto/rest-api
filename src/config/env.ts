@@ -9,6 +9,7 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   SUPABASE_URL: z.string().optional(),
   SUPABASE_ANON_KEY: z.string().optional(),
+  CRON_SECRET: z.string().optional(),
 });
 
 const parsedEnv = envSchema.parse(process.env);

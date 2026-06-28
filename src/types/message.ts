@@ -51,4 +51,6 @@ export type StoredMessage = {
     celebrate: number;
   };
   reply: string | null;
+  aiStatus: "pending" | "processed" | "failed";
+  retryCount: number;
 };

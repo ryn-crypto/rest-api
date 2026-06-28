@@ -11,5 +11,11 @@
       "src": "/(.*)",
       "dest": "src/app.ts"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/process-pending",
+      "schedule": "0 2 * * *"
+    }
   ]
 }

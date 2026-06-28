@@ -5,38 +5,10 @@ import type { AiMessageResult, AudioMessageInput, SanitizedTextMessage, StoredMe
 
 const localMessages = new Map<string, StoredMessage>();
 
-const LOCAL_REPLY_TEMPLATES: Record<string, string[]> = {
-  congratulation: [
-    "Terima kasih banyak ya atas ucapan selamat dan kehadirannya!",
-    "Terima kasih banyak! Kehadiran dan ucapan kalian sangat berarti bagi kami.",
-    "Terima kasih banyak atas ucapan selamatnya! Semoga kebahagiaan ini juga menular kepada kalian.",
-  ],
-  prayer: [
-    "Aamiin Yaa Rabbal 'Aalamiin. Terima kasih banyak atas doa tulusnya ya!",
-    "Aamiin, terima kasih banyak atas doa baiknya. Semoga doa terbaik itu juga kembali kepada kalian.",
-    "Aamiin. Terima kasih banyak ya! Semoga kami bisa menjadi keluarga yang sakinah, mawaddah, warahmah.",
-  ],
-  support: [
-    "Terima kasih banyak atas dukungannya! Semangat ini akan selalu kami bawa.",
-    "Terima kasih banyak! Dukungan dan doa kalian memberi kekuatan lebih bagi kami.",
-  ],
-  humor: [
-    "Hahaha terima kasih banyak ya! Doakan juga biar cepat menyusul ya!",
-    "Wkwkwk terima kasih banyak bro! Doakan biar kami tetap seru dan kompak selalu ya!",
-  ],
-  neutral: [
-    "Terima kasih banyak atas kehadirannya ya! Semoga hari Anda menyenangkan.",
-    "Terima kasih banyak atas ucapan dan perhatiannya.",
-  ],
-  other: [
-    "Terima kasih banyak atas kehadirannya ya! Semoga hari Anda menyenangkan.",
-    "Terima kasih banyak atas ucapan dan perhatiannya.",
-  ],
-};
-
 export async function saveGuestMessage(
   input: SanitizedTextMessage,
   aiResult: AiMessageResult,
+  aiStatus: "pending" | "processed" | "failed" = "processed",
 ): Promise<StoredMessage> {
   const supabase = getSupabase();
 
@@ -67,6 +39,8 @@ export async function saveGuestMessage(
         reason: aiResult.reason,
         reactions: initialReactions,
         reply: aiResult.reply,
+        aiStatus,
+        retryCount: 0,
       };
 
       localMessages.set(id, message);
@@ -90,6 +64,7 @@ export async function saveGuestMessage(
       type: "text",
       reply: aiResult.reply,
       reactions: initialReactions,
+      ai_status: aiStatus,
     })
     .select()
     .single();
@@ -111,12 +86,15 @@ export async function saveGuestMessage(
     reason: data.reason,
     reactions: data.reactions,
     reply: data.reply,
+    aiStatus: data.ai_status,
+    retryCount: data.retry_count,
   };
 }
 
 export async function saveAudioGuestMessage(
   input: AudioMessageInput,
   aiResult: AiMessageResult,
+  aiStatus: "pending" | "processed" | "failed" = "processed",
 ): Promise<StoredMessage> {
   const supabase = getSupabase();
 
@@ -147,6 +125,8 @@ export async function saveAudioGuestMessage(
         reason: aiResult.reason,
         reactions: initialReactions,
         reply: aiResult.reply,
+        aiStatus,
+        retryCount: 0,
       };
 
       localMessages.set(id, message);
@@ -171,6 +151,7 @@ export async function saveAudioGuestMessage(
       audio_url: input.audioUrl,
       reply: aiResult.reply,
       reactions: initialReactions,
+      ai_status: aiStatus,
     })
     .select()
     .single();
@@ -192,6 +173,8 @@ export async function saveAudioGuestMessage(
     reason: data.reason,
     reactions: data.reactions,
     reply: data.reply,
+    aiStatus: data.ai_status,
+    retryCount: data.retry_count,
   };
 }
 
@@ -236,7 +219,7 @@ export async function getActiveMessages(): Promise<Partial<StoredMessage>[]> {
     throw new AppError(`Supabase error: ${error.message}`, 500, "DATABASE_ERROR", true);
   }
 
-  return data.map((item: any) => ({
+  return data.map((item) => ({
     id: item.id,
     type: item.type,
     name: item.name,
@@ -307,5 +290,148 @@ export async function updateMessageReaction(
     reason: updatedMsg.reason,
     reactions: updatedMsg.reactions,
     reply: updatedMsg.reply,
+    aiStatus: updatedMsg.ai_status,
+    retryCount: updatedMsg.retry_count,
   };
+}
+
+export async function getPendingMessages(): Promise<StoredMessage[]> {
+  const supabase = getSupabase();
+
+  if (!supabase) {
+    if (env.NODE_ENV !== "production") {
+      return Array.from(localMessages.values()).filter(
+        (msg) => msg.aiStatus === "pending" && msg.retryCount < 3
+      );
+    }
+    throw new AppError("Supabase is not configured.", 503, "SUPABASE_NOT_CONFIGURED", true);
+  }
+
+  const { data, error } = await supabase
+    .from("guest_messages")
+    .select("*")
+    .eq("ai_status", "pending")
+    .lt("retry_count", 3)
+    .order("created_at", { ascending: true })
+    .limit(5);
+
+  if (error) {
+    throw new AppError(`Supabase error: ${error.message}`, 500, "DATABASE_ERROR", true);
+  }
+
+  return data.map((item) => ({
+    id: item.id,
+    type: item.type,
+    guestId: item.guest_id,
+    name: item.name,
+    originalMessage: item.original_message,
+    cleanMessage: item.clean_message,
+    audioUrl: item.audio_url,
+    category: item.category,
+    allowed: item.allowed,
+    reason: item.reason,
+    reactions: item.reactions,
+    reply: item.reply,
+    aiStatus: item.ai_status,
+    retryCount: item.retry_count,
+  }));
+}
+
+export async function updateProcessedMessage(
+  id: string,
+  aiResult: AiMessageResult,
+): Promise<void> {
+  const supabase = getSupabase();
+
+  const initialReactions = { love: 0, pray: 0, celebrate: 0 };
+  if (aiResult.allowed) {
+    if (aiResult.category === "prayer") {
+      initialReactions.pray = 1;
+    } else if (aiResult.category === "congratulation" || aiResult.category === "humor") {
+      initialReactions.celebrate = 1;
+    } else {
+      initialReactions.love = 1;
+    }
+  }
+
+  if (!supabase) {
+    if (env.NODE_ENV !== "production") {
+      const msg = localMessages.get(id);
+      if (msg) {
+        msg.cleanMessage = aiResult.cleanMessage;
+        msg.category = aiResult.category;
+        msg.allowed = aiResult.allowed;
+        msg.reason = aiResult.reason;
+        msg.reply = aiResult.reply;
+        msg.reactions = initialReactions;
+        msg.aiStatus = "processed";
+        localMessages.set(id, msg);
+      }
+      return;
+    }
+    throw new AppError("Supabase is not configured.", 503, "SUPABASE_NOT_CONFIGURED", true);
+  }
+
+  const { error } = await supabase
+    .from("guest_messages")
+    .update({
+      clean_message: aiResult.cleanMessage,
+      category: aiResult.category,
+      allowed: aiResult.allowed,
+      reason: aiResult.reason,
+      reply: aiResult.reply,
+      reactions: initialReactions,
+      ai_status: "processed",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+
+  if (error) {
+    throw new AppError(`Supabase error: ${error.message}`, 500, "DATABASE_ERROR", true);
+  }
+}
+
+export async function incrementMessageRetry(id: string): Promise<void> {
+  const supabase = getSupabase();
+
+  if (!supabase) {
+    if (env.NODE_ENV !== "production") {
+      const msg = localMessages.get(id);
+      if (msg) {
+        msg.retryCount += 1;
+        if (msg.retryCount >= 3) {
+          msg.aiStatus = "failed";
+        }
+        localMessages.set(id, msg);
+      }
+      return;
+    }
+    throw new AppError("Supabase is not configured.", 503, "SUPABASE_NOT_CONFIGURED", true);
+  }
+
+  const { data, error: fetchError } = await supabase
+    .from("guest_messages")
+    .select("retry_count")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !data) {
+    throw new AppError("Message not found or fetch failed.", 404, "MESSAGE_NOT_FOUND", true);
+  }
+
+  const nextRetryCount = (data.retry_count || 0) + 1;
+  const nextStatus = nextRetryCount >= 3 ? "failed" : "pending";
+
+  const { error: updateError } = await supabase
+    .from("guest_messages")
+    .update({
+      retry_count: nextRetryCount,
+      ai_status: nextStatus,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+
+  if (updateError) {
+    throw new AppError(`Supabase error: ${updateError.message}`, 500, "DATABASE_ERROR", true);
+  }
 }
