@@ -13,7 +13,7 @@ export async function submitTextMessageController(req: Request, res: Response) {
     data: {
       id: message.id,
       category: message.category,
-      allowed: message.allowed,
+      allowed: true,
     },
   });
 }
@@ -27,7 +27,7 @@ export async function submitAudioMessageController(req: Request, res: Response) 
     data: {
       id: message.id,
       category: message.category,
-      allowed: message.allowed,
+      allowed: true,
     },
   });
 }
